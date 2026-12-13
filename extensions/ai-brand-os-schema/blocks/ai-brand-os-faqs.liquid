@@ -1,0 +1,55 @@
+{% comment %}
+  AI Brand OS — Visible Approved FAQ Accordion + Matching FAQPage JSON-LD
+  Renders FAQPage schema 1:1 from the exact approved FAQs visibly displayed on the page.
+{% endcomment %}
+{% if product != blank %}
+  {% assign schema_enabled = product.metafields.ai_brand_os.schema_enabled.value %}
+  {% assign faq_items = product.metafields.ai_brand_os.faq_capsules.value %}
+  {% if schema_enabled == 'true' and faq_items != blank and faq_items.size > 0 %}
+    <section class="ai-brand-os-faqs" aria-label="Frequently Asked Questions" style="margin:2rem 0;">
+      <h2 style="font-size:1.25rem;font-weight:600;margin-bottom:0.75rem;">
+        {{ block.settings.heading }}
+      </h2>
+      {% for faq in faq_items %}
+        <details style="border-bottom:1px solid #e5e7eb;padding:0.75rem 0;">
+          <summary style="cursor:pointer;font-weight:600;">{{ faq.question }}</summary>
+          <p style="margin-top:0.5rem;line-height:1.6;">{{ faq.answer }}</p>
+        </details>
+      {% endfor %}
+    </section>
+
+    <script type="application/ld+json" data-source="ai-brand-os-faq">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {% for faq in faq_items %}
+            {
+              "@type": "Question",
+              "name": {{ faq.question | json }},
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ faq.answer | json }}
+              }
+            }{% unless forloop.last %},{% endunless %}
+          {% endfor %}
+        ]
+      }
+    </script>
+  {% endif %}
+{% endif %}
+
+{% schema %}
+{
+  "name": "AI Brand OS FAQs",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Frequently Asked Questions"
+    }
+  ]
+}
+{% endschema %}

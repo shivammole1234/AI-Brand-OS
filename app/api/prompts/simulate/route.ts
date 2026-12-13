@@ -3,6 +3,8 @@ import { readStore, writeStore } from "@/lib/db";
 import { runPromptSimulationWithGemini } from "@/lib/gemini";
 import { PromptScenario } from "@/lib/types";
 
+import { AllProvidersFailedError, DEFAULT_USER_ERROR_MESSAGE } from "@/lib/ai";
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -55,8 +57,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ simulation });
   } catch (err) {
+    if (err instanceof AllProvidersFailedError) {
+      return NextResponse.json(
+        { error: DEFAULT_USER_ERROR_MESSAGE },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Simulation failed" },
+      { error: err instanceof Error ? err.message : DEFAULT_USER_ERROR_MESSAGE },
       { status: 500 }
     );
   }

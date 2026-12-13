@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, RefreshCw, RotateCcw, Save, ShieldCheck, PlugZap } from "lucide-react";
 import { BrandSettings } from "@/lib/types";
 import { StatusBadge } from "@/components/UiPrimitives";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface EnvStatus {
   shopifyDomain: string;
@@ -112,6 +113,17 @@ export default function SettingsPage() {
           {notice}
         </div>
       )}
+
+      {/* Appearance / Theme Preference */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Appearance</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Choose Light, Dark, or follow your operating system preference automatically.
+          </p>
+        </div>
+        <ThemeToggle />
+      </div>
 
       {/* Integration Status Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

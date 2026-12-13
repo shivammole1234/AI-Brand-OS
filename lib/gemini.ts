@@ -1,21 +1,64 @@
-import { GoogleGenAI } from "@google/genai";
 import {
   BrandSettings,
   FAQItem,
-  GroundingSource,
   ProductRecord,
   PromptScenario,
   SimulationResult,
 } from "./types";
+import { AllProvidersFailedError, routeAIRequest } from "./ai";
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
-
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("Missing GEMINI_API_KEY in .env.local");
+function formatEngineLabel(
+  provider: string,
+  model: string
+): SimulationResult["engine"] {
+  if (provider === "groq") return "Groq";
+  if (provider === "openrouter") return "OpenRouter";
+  if (provider === "gemini" && model.includes("3.5-flash-lite")) {
+    return "Gemini 3.5 Flash Lite";
   }
-  return new GoogleGenAI({ apiKey });
+  if (provider === "gemini") {
+    return "Gemini 2.5 Flash";
+  }
+  return "Groq";
+}
+
+function parseFaqJson(rawText: string): FAQItem[] {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned || "[]");
+  } catch {
+    throw new Error("Malformed or non-JSON FAQ output from provider");
+  }
+
+  // Some OpenAI-compatible JSON-mode providers wrap arrays in an object like { "faqs": [...] }
+  const arrayCandidate = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object"
+    ? Object.values(parsed as Record<string, unknown>).find((v) =>
+        Array.isArray(v)
+      )
+    : undefined;
+
+  if (
+    Array.isArray(arrayCandidate) &&
+    arrayCandidate.length > 0 &&
+    arrayCandidate[0] &&
+    typeof arrayCandidate[0] === "object" &&
+    "question" in arrayCandidate[0] &&
+    "answer" in arrayCandidate[0]
+  ) {
+    return (arrayCandidate as FAQItem[])
+      .filter((f) => f && f.question && f.answer)
+      .slice(0, 5);
+  }
+
+  throw new Error("Malformed FAQ JSON payload from provider");
 }
 
 export async function runPromptSimulationWithGemini(
@@ -24,81 +67,41 @@ export async function runPromptSimulationWithGemini(
   products: ProductRecord[],
   options: { useSearchGrounding?: boolean } = {}
 ): Promise<SimulationResult> {
-  const ai = getGeminiClient();
   const requestedGrounding = options.useSearchGrounding !== false;
 
-  const buyerInstruction =
+  const systemInstruction =
     prompt.language === "Hinglish"
       ? "You are a helpful AI shopping assistant answering an Indian shopper in natural Hinglish (mix of English & Hindi in Roman script). Recommend real brands and products available in India with approximate INR prices."
       : "You are a helpful AI shopping assistant answering an Indian shopper. Recommend real brands and products available in India with approximate INR prices and store policies.";
 
-  const fullPrompt = `${buyerInstruction}\n\nShopper query: "${prompt.query}"\n\nAnswer concisely in 3-5 sentences.`;
+  const userPrompt = `Shopper query: "${prompt.query}"\n\nAnswer concisely in 3-5 sentences.`;
 
-  let usedGrounding = requestedGrounding;
+  let aiRes;
   let groundingFallbackNote: string | null = null;
-  let response;
 
-  if (requestedGrounding) {
-    try {
-      response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: fullPrompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-        },
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const isQuotaOrToolError =
-        msg.includes("429") ||
-        msg.includes("RESOURCE_EXHAUSTED") ||
-        msg.toLowerCase().includes("grounding");
-      if (!isQuotaOrToolError) throw err;
-
-      // Retry without Google Search grounding tool on free-tier quota limit
-      usedGrounding = false;
-      groundingFallbackNote =
-        "Google Search Grounding hit its free-tier 429 limit — answered using live Gemini 3.5 Flash Lite text model without web search.";
-      response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: fullPrompt,
-      });
-    }
-  } else {
-    response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: fullPrompt,
+  try {
+    aiRes = await routeAIRequest({
+      prompt: userPrompt,
+      systemInstruction,
+      useSearchGrounding: requestedGrounding,
     });
+  } catch (err) {
+    if (requestedGrounding && err instanceof AllProvidersFailedError) {
+      // Retry chain once without Search Grounding tool (handles free-tier grounding 429)
+      groundingFallbackNote =
+        "Google Search Grounding was unavailable — answered using fallback model routing without live web citations.";
+      aiRes = await routeAIRequest({
+        prompt: userPrompt,
+        systemInstruction,
+        useSearchGrounding: false,
+      });
+    } else {
+      throw err;
+    }
   }
 
-  const answerText = response.text?.trim() || "No response text returned.";
-  const candidate = response.candidates?.[0];
-  const groundingMetadata = candidate?.groundingMetadata as
-    | {
-        webSearchQueries?: string[];
-        groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
-      }
-    | undefined;
-
-  const citedUrls: GroundingSource[] = (groundingMetadata?.groundingChunks || [])
-    .filter((c) => c.web?.uri)
-    .slice(0, 6)
-    .map((c) => {
-      const url = c.web!.uri!;
-      let domain = url;
-      try {
-        domain = new URL(url).hostname.replace(/^www\./, "");
-      } catch {
-        // keep raw url
-      }
-      return {
-        title: c.web?.title || domain,
-        url,
-        domain,
-      };
-    });
-
-  const groundingQueries = groundingMetadata?.webSearchQueries || [];
+  const answerText = aiRes.text;
+  const usedGrounding = aiRes.usedSearchGrounding;
   const lowerAnswer = answerText.toLowerCase();
   const brandFirstToken = settings.brandName.split(" ")[0]?.toLowerCase() || "";
   const brandMentioned =
@@ -122,7 +125,7 @@ export async function runPromptSimulationWithGemini(
     ) {
       hallucinationDetected = true;
       hallucinationType = "policy_mismatch";
-      hallucinationDetails = `Gemini did not cite your exact ${settings.returnWindowDays}-day return policy.`;
+      hallucinationDetails = `AI response did not cite your exact ${settings.returnWindowDays}-day return policy.`;
     }
   } else if (brandMentioned && targetProduct && targetProduct.price > 0) {
     const expected = String(targetProduct.price);
@@ -140,15 +143,15 @@ export async function runPromptSimulationWithGemini(
     query: prompt.query,
     language: prompt.language,
     intent: prompt.intent,
-    engine: "Gemini 3.5 Flash Lite",
+    engine: formatEngineLabel(aiRes.provider, aiRes.model),
     mode: usedGrounding ? "live_gemini_grounded" : "live_gemini_text",
     timestamp: new Date().toISOString(),
     brandMentioned,
     rankPosition: brandMentioned ? 1 : null,
     sentiment: brandMentioned ? "positive" : "neutral",
     competitorHijacks,
-    citedUrls,
-    groundingQueries,
+    citedUrls: aiRes.citedUrls,
+    groundingQueries: aiRes.groundingQueries,
     hallucinationDetected,
     hallucinationType,
     hallucinationDetails,
@@ -168,7 +171,6 @@ export async function generateFaqsWithGemini(
   product: ProductRecord,
   settings: BrandSettings
 ): Promise<FAQItem[]> {
-  const ai = getGeminiClient();
   const prompt = `Generate exactly 4 concise, factual, AI-citation-optimized FAQs for this Indian D2C product (3 in English, 1 in natural Hinglish). Return ONLY a valid JSON array of objects with "question" and "answer" string keys.
 
 Brand: ${settings.brandName} (${settings.storefrontUrl})
@@ -180,22 +182,21 @@ Tags/Attributes: ${product.ingredients.join(", ")}
 Specs: ${JSON.stringify(product.keySpecs)}
 Policy: ${settings.returnWindowDays}-day return, free shipping above ₹${settings.freeShippingThreshold}, COD ${settings.codAvailable ? "available" : "not available"}.`;
 
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-    },
-  });
+  let parsedFaqs: FAQItem[] = [];
 
-  const parsed = JSON.parse(response.text || "[]") as FAQItem[];
-  if (
-    Array.isArray(parsed) &&
-    parsed.length > 0 &&
-    parsed[0].question &&
-    parsed[0].answer
-  ) {
-    return parsed.slice(0, 5);
-  }
-  throw new Error("Gemini returned invalid FAQ JSON payload.");
+  await routeAIRequest(
+    {
+      prompt,
+      systemInstruction:
+        "You are an expert e-commerce SEO/GEO data architect. Respond strictly with valid JSON containing an array of FAQ objects with question and answer fields.",
+      jsonMode: true,
+    },
+    {
+      validateResponse: (res) => {
+        parsedFaqs = parseFaqJson(res.text);
+      },
+    }
+  );
+
+  return parsedFaqs;
 }

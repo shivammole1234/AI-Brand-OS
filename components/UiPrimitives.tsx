@@ -25,7 +25,7 @@ export function ScoreRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#e2e8f0"
+          stroke="var(--border-default)"
           strokeWidth={strokeWidth}
         />
         <circle

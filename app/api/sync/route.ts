@@ -5,7 +5,11 @@ import { fetchLiveShopifyCatalog } from "@/lib/shopify";
 export async function POST() {
   try {
     const store = await readStore();
-    const result = await fetchLiveShopifyCatalog(store.settings);
+    const result = await fetchLiveShopifyCatalog(
+      store.settings,
+      store.products,
+      store.brandProfile
+    );
 
     store.settings = { ...store.settings, ...result.settingsPatch };
     store.products = result.products;

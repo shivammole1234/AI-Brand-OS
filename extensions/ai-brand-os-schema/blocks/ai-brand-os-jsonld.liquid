@@ -1,0 +1,22 @@
+{% comment %}
+  AI Brand OS — Server-Rendered Product JSON-LD App Embed Block
+  Renders ONLY when ai_brand_os.schema_enabled == "true" and json_ld_schema is present.
+  Zero API tokens exposed. Zero client-side JS injection required.
+{% endcomment %}
+{% if template.name == 'product' and product != blank %}
+  {% assign schema_enabled = product.metafields.ai_brand_os.schema_enabled.value %}
+  {% assign schema_payload = product.metafields.ai_brand_os.json_ld_schema.value %}
+  {% if schema_enabled == 'true' and schema_payload != blank %}
+    <script type="application/ld+json" data-source="ai-brand-os">
+      {{ schema_payload | json }}
+    </script>
+  {% endif %}
+{% endif %}
+
+{% schema %}
+{
+  "name": "AI Brand OS JSON-LD",
+  "target": "head",
+  "settings": []
+}
+{% endschema %}

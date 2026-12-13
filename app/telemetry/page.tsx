@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Activity, Bot, IndianRupee, Radio, RefreshCw } from "lucide-react";
 import { AttributedOrder, BotTelemetryEvent, DailyBotMetric } from "@/lib/types";
 import { BotCrawlChart } from "@/components/BotCrawlChart";
+import { TelemetryV2Panel } from "@/components/TelemetryV2Panel";
 import { StatusBadge } from "@/components/UiPrimitives";
 import { formatDateTime, formatInr, formatRelativeTime } from "@/lib/format";
 
@@ -67,6 +68,8 @@ export default function TelemetryPage() {
           {pinging ? "Recording hit..." : "Simulate Live Bot Crawl"}
         </button>
       </div>
+
+      <TelemetryV2Panel />
 
       {loading ? (
         <div className="flex h-48 items-center justify-center">

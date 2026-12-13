@@ -5,19 +5,28 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  BookOpen,
   Bot,
   Code2,
   ExternalLink,
+  Globe,
   LayoutDashboard,
   Menu,
   PackageSearch,
+  PenTool,
+  Radar,
   Settings,
   Sparkles,
   X,
 } from "lucide-react";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/knowledge", label: "Brand Knowledge", icon: BookOpen },
+  { href: "/content-studio", label: "Content Studio", icon: PenTool },
+  { href: "/discovery", label: "Discovery", icon: Radar },
+  { href: "/publishing", label: "Publishing", icon: Globe },
   { href: "/catalog", label: "Catalog & Audit", icon: PackageSearch },
   { href: "/prompts", label: "Prompt Simulator", icon: Bot },
   { href: "/studio", label: "Schema Studio", icon: Code2 },
@@ -112,8 +121,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* Bottom Live File Link */}
-      <div className="border-t border-slate-800/80 p-4">
+      {/* Bottom Theme Toggle & Live File Link */}
+      <div className="space-y-3 border-t border-slate-800/80 p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-slate-400">Theme</span>
+          <ThemeToggle compact darkSurface />
+        </div>
         <a
           href="/llms.txt"
           target="_blank"
@@ -166,14 +179,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Sparkles className="h-4 w-4 text-indigo-600" />
             <span className="text-sm font-semibold text-slate-900">AI Brand OS</span>
           </div>
-          <a
-            href="/llms.txt"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700"
-          >
-            /llms.txt
-          </a>
+          <div className="flex items-center gap-2">
+            <ThemeToggle compact />
+            <a
+              href="/llms.txt"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700"
+            >
+              /llms.txt
+            </a>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

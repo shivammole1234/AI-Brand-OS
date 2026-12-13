@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { DashboardSummary, StoreSchema } from "./types";
 import { buildEmptyLiveStore } from "./seed";
+import { buildProductKnowledgeFromRecord, ensureBrandProfile } from "./knowledge";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const STORE_PATH = path.join(DATA_DIR, "store.json");
@@ -18,6 +19,12 @@ export async function ensureStore(): Promise<StoreSchema> {
     if (process.env.SHOPIFY_STORE_DOMAIN?.trim()) {
       parsed.settings.shopifyDomain = process.env.SHOPIFY_STORE_DOMAIN.trim();
     }
+    const profile = ensureBrandProfile(parsed);
+    parsed.products = parsed.products.map((p) => ({
+      ...p,
+      knowledge:
+        p.knowledge || buildProductKnowledgeFromRecord(p, profile, parsed.settings),
+    }));
     return parsed;
   } catch {
     const empty = buildEmptyLiveStore();
@@ -33,7 +40,9 @@ export async function readStore(): Promise<StoreSchema> {
 export async function writeStore(store: StoreSchema): Promise<StoreSchema> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   store.lastUpdatedAt = new Date().toISOString();
-  await fs.writeFile(STORE_PATH, JSON.stringify(store, null, 2), "utf-8");
+  const tmpPath = `${STORE_PATH}.${process.pid}.${Date.now()}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(store, null, 2), "utf-8");
+  await fs.rename(tmpPath, STORE_PATH);
   return store;
 }
 

@@ -1,14 +1,29 @@
 import { NextResponse } from "next/server";
 import { readStore, writeStore } from "@/lib/db";
-import { generateLlmsTxt } from "@/lib/audit";
+import { ensureBrandProfile } from "@/lib/knowledge";
+import { buildLlmsTxtResult } from "@/lib/llms/generator";
 import { BotTelemetryEvent } from "@/lib/types";
 
 export async function GET(request: Request) {
   const store = await readStore();
-  const content =
-    store.llmsTxtContent || generateLlmsTxt(store.settings, store.products);
 
-  // Record real crawler hits when /llms.txt is fetched
+  // Disabled publishing must NOT expose public llms.txt content
+  if (store.settings.llmsTxtPublishingEnabled !== true) {
+    return new NextResponse("llms.txt publishing is currently disabled.", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const brandProfile = ensureBrandProfile(store);
+  const content =
+    store.llmsTxtContent ||
+    buildLlmsTxtResult(store.settings, store.products, brandProfile).content;
+
+  // Record real AI crawler hits
   try {
     const ua = request.headers.get("user-agent") || "";
     const botMatchers: Array<{ pattern: RegExp; name: BotTelemetryEvent["botName"] }> = [
@@ -44,7 +59,7 @@ export async function GET(request: Request) {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
     },
   });
 }

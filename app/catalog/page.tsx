@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -237,6 +239,13 @@ export default function CatalogPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/knowledge/${product.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      Knowledge
+                    </Link>
                     <button
                       onClick={() => handleGenerateFixes(product.id)}
                       disabled={isBusy}
